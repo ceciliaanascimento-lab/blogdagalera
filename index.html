@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nosso BLOG Coletivo! ✨</title>
+    
+    <script src="https://unpkg.com/gun/gun.js"></script>
+    
+    <style>
+        :root {
+            --primary-pink: #ff85a2;
+            --dark-pink: #f73378;
+            --soft-pink: #fce4ec;
+            --bg-body: #ffc1d1;
+            --white: #ffffff;
+            --shadow: 0 8px 0px rgba(0,0,0,0.05);
+            --border-radius: 30px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Comic Sans MS', sans-serif; }
+
+        body {
+            background-color: var(--bg-body);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container { width: 100%; max-width: 500px; }
+
+        .header {
+            text-align: center;
+            color: var(--white);
+            text-shadow: 2px 2px var(--dark-pink);
+            margin-bottom: 30px;
+        }
+
+        .diary-card {
+            background: var(--white);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            border: 4px solid var(--primary-pink);
+            box-shadow: var(--shadow);
+            margin-bottom: 30px;
+        }
+
+        .diary-card__username {
+            width: 100%;
+            padding: 10px 15px;
+            border: 2px solid var(--soft-pink);
+            border-radius: 15px;
+            margin-bottom: 10px;
+            outline: none;
+            color: var(--dark-pink);
+            font-weight: bold;
+        }
+
+        .diary-card__input {
+            width: 100%;
+            height: 100px;
+            padding: 15px;
+            border: 2px dashed var(--primary-pink);
+            border-radius: 15px;
+            background-color: var(--soft-pink);
+            margin-bottom: 10px;
+            outline: none;
+            resize: none;
+        }
+
+        #js-image-preview {
+            width: 100%;
+            max-height: 200px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            display: none;
+            border: 2px solid var(--primary-pink);
+        }
+
+        .actions { display: flex; gap: 10px; }
+
+        .btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+
+        .btn:hover { filter: brightness(1.1); transform: translateY(-2px); }
+        .btn--post { background-color: var(--dark-pink); color: white; }
+        .btn--image { background-color: #fff; color: var(--dark-pink); border: 2px solid var(--primary-pink); }
+        .btn--delete { background-color: #ffebf0; color: var(--dark-pink); font-size: 0.7rem; border: 1px solid var(--primary-pink); margin-top: 10px; }
+
+        .post {
+            background: var(--white);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            border-left: 8px solid var(--dark-pink);
+            animation: popIn 0.3s ease;
+        }
+
+        .post__user { color: var(--dark-pink); font-weight: bold; display: block; margin-bottom: 5px; }
+        .post__text { color: #555; word-wrap: break-word; white-space: pre-wrap; }
+        .post__image { width: 100%; border-radius: 10px; margin-top: 10px; border: 2px solid var(--soft-pink); }
+        .post__date { font-size: 0.7rem; color: var(--primary-pink); margin-top: 5px; display: block; }
+
+        @keyframes popIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        #file-input { display: none; }
+    </style>
+</head>
+<body>
+
+    <header class="header">
+        <h1>✨ Nosso BLOG ✨</h1>
+    </header>
+
+    <main class="container">
+        <section class="diary-card">
+            <input type="text" id="js-username" class="diary-card__username" placeholder="Seu nome...">
+            <textarea id="js-input" class="diary-card__input" placeholder="No que você e seus amigos estão pensando?"></textarea>
+            <img id="js-image-preview">
+            <div class="actions">
+                <input type="file" id="file-input" accept="image/*">
+                <button onclick="document.getElementById('file-input').click()" class="btn btn--image">🖼️ Foto</button>
+                <button onclick="postar()" class="btn btn--post">Postar!</button>
+            </div>
+        </section>
+
+        <div id="js-feed"></div>
+    </main>
+
+    <script>
+        // ESTA É A CHAVE ÚNICA DO SEU BLOG NO GITHUB
+        // Se você mudar esse nome, cria um blog novo do zero!
+        const gun = Gun(['https://gun-manhattan.herokuapp.com/gun']);
+        const db = gun.get('blog-da-galera-cecilia-github-2024');
+
+        const input = document.getElementById('js-input');
+        const userInput = document.getElementById('js-username');
+        const fileInput = document.getElementById('file-input');
+        const preview = document.getElementById('js-image-preview');
+        const feed = document.getElementById('js-feed');
+        let imagemBase64 = "";
+
+        // Salva seu nome no navegador
+        userInput.value = localStorage.getItem('blog_user') || "";
+        userInput.addEventListener('input', () => localStorage.setItem('blog_user', userInput.value));
+
+        // Carrega as fotos
+        fileInput.addEventListener('change', function() {
+            if (this.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imagemBase64 = e.target.result;
+                    preview.src = imagemBase64;
+                    preview.style.display = 'block';
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+
+        // FUNÇÃO DE POSTAR (Envia para a rede)
+        function postar() {
+            const texto = input.value.trim();
+            const nome = userInput.value.trim() || "Anônimo";
+
+            if (texto === "" && !imagemBase64) return alert("Escreva algo! ✨");
+
+            db.set({
+                usuario: nome,
+                texto: texto,
+                imagem: imagemBase64,
+                data: new Date().toLocaleString('pt-BR')
+            });
+
+            input.value = "";
+            imagemBase64 = "";
+            preview.style.display = 'none';
+        }
+
+        // MOSTRAR NA TELA (Sincroniza com todos os aparelhos)
+        db.map().once((post, id) => {
+            if (!post || !post.texto && !post.imagem) return;
+            
+            const div = document.createElement('article');
+            div.className = 'post';
+            div.innerHTML = `
+                <span class="post__user">@${post.usuario}</span>
+                <p class="post__text">${post.texto}</p>
+                ${post.imagem ? `<img src="${post.imagem}" class="post__image">` : ''}
+                <span class="post__date">${post.data}</span>
+            `;
+            feed.prepend(div); // Coloca o mais novo em cima
+        });
+    </script>
+</body>
+</html>
